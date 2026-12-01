@@ -24,7 +24,6 @@ def receive_job(queue_url, wait_time=20):
         QueueUrl=queue_url,
         MaxNumberOfMessages=1,
         WaitTimeSeconds=wait_time,
-        VisibilityTimeout=120,
         AttributeNames=["ApproximateReceiveCount"]
     )
 
