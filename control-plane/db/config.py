@@ -1,16 +1,30 @@
-"""Shared DynamoDB connection settings.
+"""Shared settings for the control plane.
 
-Locally, DYNAMODB_ENDPOINT points at DynamoDB Local.
-On AWS, it connects to the real service using EC2 instance
+Every value can be overridden with an environment variable, so the same
+code runs locally (DynamoDB Local) and in AWS (Sid's lab account).
 """
 import os
 import boto3
 
+# --- DynamoDB ---
+# Locally this points at DynamoDB Local. Set DYNAMODB_ENDPOINT= (empty) for AWS.
 ENDPOINT = os.getenv("DYNAMODB_ENDPOINT", "http://localhost:8000")
 REGION = os.getenv("AWS_REGION", "us-east-1")
 
-JOBS_TABLE = os.getenv("JOBS_TABLE", "ush-dev-jobs")
-TARGETS_TABLE = os.getenv("TARGETS_TABLE", "ush-dev-approved-targets")
+# Names follow the team's "security-hub-" prefix.
+JOBS_TABLE = os.getenv("JOBS_TABLE", "security-hub-jobs")
+TARGETS_TABLE = os.getenv("TARGETS_TABLE", "security-hub-approved-targets")
+
+# --- S3 and SQS (leave unset locally; the API then skips these steps) ---
+INPUT_BUCKET = os.getenv("INPUT_BUCKET", "")          # holds inputs/ and reports/
+SAST_QUEUE_URL = os.getenv("SAST_QUEUE_URL", "")
+PENTEST_QUEUE_URL = os.getenv("PENTEST_QUEUE_URL", "")
+RESULTS_QUEUE_URL = os.getenv("RESULTS_QUEUE_URL", "")
+
+# CloudWatch metrics
+PUBLISH_METRICS = os.getenv("PUBLISH_METRICS", "false").lower() == "true"
+METRIC_NAMESPACE = os.getenv("METRIC_NAMESPACE", "SecurityHubDemo")
+METRIC_NAME = os.getenv("METRIC_NAME", "ScannerFailures")
 
 
 def get_dynamodb():
@@ -24,3 +38,8 @@ def get_dynamodb():
             aws_secret_access_key="local",
         )
     return boto3.resource("dynamodb", region_name=REGION)
+
+
+def get_client(service):
+    """S3, SQS and CloudWatch clients always talk to real AWS."""
+    return boto3.client(service, region_name=REGION)
