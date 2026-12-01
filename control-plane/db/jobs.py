@@ -1,10 +1,11 @@
-"""Read and write job records. The API imports these functions,
-so no other code needs to know DynamoDB details.
+"""Read and write job records. The API and the results worker import these
+functions, so no other code needs to know DynamoDB details.
 """
 import uuid
 from datetime import datetime, timezone
 
 from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
 
 from db.config import get_dynamodb, JOBS_TABLE, TARGETS_TABLE
 
@@ -13,15 +14,28 @@ _targets = get_dynamodb().Table(TARGETS_TABLE)
 
 VALID_STATUSES = {"QUEUED", "RUNNING", "SUCCEEDED", "FAILED"}
 
+# Jobs only move forward. Each new status lists the statuses it may replace.
+# SUCCEEDED/FAILED may follow QUEUED directly, since scanners don't send RUNNING yet.
+ALLOWED_PREVIOUS = {
+    "RUNNING": ["QUEUED"],
+    "SUCCEEDED": ["QUEUED", "RUNNING"],
+    "FAILED": ["QUEUED", "RUNNING"],
+}
+
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def create_job(user_id, project_id, scan_type, target=None, input_key=None):
+def new_job_id():
+    return uuid.uuid4().hex
+
+
+def create_job(user_id, project_id, scan_type, target=None, input_key=None,
+               job_id=None):
     now = _now()
     job = {
-        "job_id": uuid.uuid4().hex,
+        "job_id": job_id or new_job_id(),
         "user_id": user_id,
         "project_id": project_id,
         "scan_type": scan_type,          # "SAST" or "PENTEST"
@@ -30,9 +44,9 @@ def create_job(user_id, project_id, scan_type, target=None, input_key=None):
         "updated_at": now,
     }
     if target:
-        job["target"] = target           # pentest URL
+        job["target"] = target           # pentest URL (also kept for the dashboard)
     if input_key:
-        job["input_key"] = input_key     # S3 key of uploaded code
+        job["input_key"] = input_key     # S3 key the scanner reads
     _table.put_item(Item=job)
     return job
 
@@ -42,8 +56,10 @@ def get_job(job_id):
 
 
 def update_status(job_id, status, report_key=None, error_message=None):
-    if status not in VALID_STATUSES:
-        raise ValueError(f"Unknown status: {status}")
+    """Move a job forward. Returns True if updated, False if the change was
+    rejected (job missing, duplicate message, or out-of-order message)."""
+    if status not in ALLOWED_PREVIOUS:
+        raise ValueError(f"Cannot set status to {status}")
 
     # "status" is a DynamoDB reserved word, so it needs a placeholder (#s).
     expr = "SET #s = :s, updated_at = :u"
@@ -55,14 +71,28 @@ def update_status(job_id, status, report_key=None, error_message=None):
         expr += ", error_message = :e"
         values[":e"] = error_message
 
-    _table.update_item(
-        Key={"job_id": job_id},
-        UpdateExpression=expr,
-        ExpressionAttributeNames={"#s": "status"},
-        ExpressionAttributeValues=values,
-        # Refuse to create a new item if the job_id doesn't exist.
-        ConditionExpression="attribute_exists(job_id)",
-    )
+    previous = ALLOWED_PREVIOUS[status]
+    placeholders = []
+    for i, prev in enumerate(previous):
+        values[f":p{i}"] = prev
+        placeholders.append(f":p{i}")
+
+    try:
+        _table.update_item(
+            Key={"job_id": job_id},
+            UpdateExpression=expr,
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues=values,
+            # The job must exist AND currently be in an allowed earlier state.
+            ConditionExpression=(
+                f"attribute_exists(job_id) AND #s IN ({', '.join(placeholders)})"
+            ),
+        )
+        return True
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return False
+        raise
 
 
 def list_jobs_for_user(user_id, limit=20):
