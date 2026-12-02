@@ -1,4 +1,4 @@
-"""Sends work to the scanners:
+"""Sends work to the scanners, using the message format agreed with Sai:
 
     {"job_id": "...", "scan_type": "SAST" | "PENTEST", "input_key": "inputs/..."}
 
@@ -17,7 +17,7 @@ QUEUES = {"SAST": SAST_QUEUE_URL, "PENTEST": PENTEST_QUEUE_URL}
 
 
 def pentest_input_key(job_id):
-    return f"inputs/{job_id}/target.json"
+    return f"inputs/{job_id}/pentest-target.txt"
 
 
 def write_pentest_input(job_id, target):
@@ -29,8 +29,8 @@ def write_pentest_input(job_id, target):
     get_client("s3").put_object(
         Bucket=INPUT_BUCKET,
         Key=key,
-        Body=json.dumps({"target": target}).encode(),
-        ContentType="application/json",
+        Body=target.encode(),              
+        ContentType="text/plain",
     )
     return key
 
