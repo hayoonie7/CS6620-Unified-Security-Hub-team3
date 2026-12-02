@@ -15,7 +15,6 @@ from pydantic import BaseModel
 
 from app import messaging
 from db import jobs
-from db.config import REPORT_BUCKET
 
 app = FastAPI(title="Unified Security Hub - Control Plane")
 
@@ -149,7 +148,7 @@ def get_report(job_id: str):
     if job["status"] != "SUCCEEDED" or not job.get("report_key"):
         raise HTTPException(409, f"No report yet; job status is {job['status']}")
     # TODO: return a short-lived pre-signed S3 URL for report_key.
-    return {"bucket": REPORT_BUCKET, "report_key": job["report_key"]}
+    return {"report_key": job["report_key"]}
 
 
 @app.post("/targets", status_code=201)
