@@ -1,4 +1,3 @@
-
 # Python virtual environments
 venv/
 .venv/
@@ -9,10 +8,19 @@ __pycache__/
 __pycache__/
 *.py[cod]
 
-# Environment variables and secrets
+# Terraform
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars
+**/*.tfvars.json
+
+# Environment variables and credentials
 .env
 .env.*
 !.env.example
+*.pem
+*.key
 aws.env
 
 # Generated scan reports
