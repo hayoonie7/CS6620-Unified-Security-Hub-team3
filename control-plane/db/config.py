@@ -16,12 +16,13 @@ JOBS_TABLE = os.getenv("JOBS_TABLE", "security-hub-jobs")
 TARGETS_TABLE = os.getenv("TARGETS_TABLE", "security-hub-approved-targets")
 
 # --- S3 and SQS (leave unset locally; the API then skips these steps) ---
-INPUT_BUCKET = os.getenv("INPUT_BUCKET", "")          # holds inputs/ and reports/
+INPUT_BUCKET = os.getenv("INPUT_BUCKET", "")          # scan inputs the scanners read
+# Reports go to their own bucket; if unset, the input bucket is used for both.
+REPORT_BUCKET = os.getenv("REPORT_BUCKET", "") or INPUT_BUCKET
 SAST_QUEUE_URL = os.getenv("SAST_QUEUE_URL", "")
 PENTEST_QUEUE_URL = os.getenv("PENTEST_QUEUE_URL", "")
 RESULTS_QUEUE_URL = os.getenv("RESULTS_QUEUE_URL", "")
 
-# CloudWatch metrics
 PUBLISH_METRICS = os.getenv("PUBLISH_METRICS", "false").lower() == "true"
 METRIC_NAMESPACE = os.getenv("METRIC_NAMESPACE", "SecurityHubDemo")
 METRIC_NAME = os.getenv("METRIC_NAME", "ScannerFailures")
